@@ -1,0 +1,516 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#141b3d">
+<meta name="description" content="星云合成站 Nebula Merge — 拖动投放、合成星球的 2D 网页小游戏，手机电脑打开即玩。">
+<title>星云合成站 Nebula Merge</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ccircle cx='50' cy='50' r='38' fill='%238b7cf6'/%3E%3Cellipse cx='50' cy='55' rx='48' ry='14' fill='none' stroke='%23ffd166' stroke-width='7'/%3E%3C/svg%3E">
+<style>
+:root{--ink:#eef0ff;--dim:#aab3e8;--panel:rgba(24,30,66,.94);--line:rgba(150,160,255,.35);--accent:#ffd166;--accent2:#8b7cf6}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;padding:0;background:#0b0f2a;color:var(--ink);font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+body{background:radial-gradient(900px 600px at 50% -10%,#26306e 0%,#0b0f2a 60%)}
+#app{max-width:460px;margin:0 auto;padding:8px 10px 16px}
+#hud{display:flex;align-items:center;gap:8px;padding:4px 2px 8px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:12px;padding:4px 12px;min-width:86px}
+.stat .lab{font-size:11px;color:var(--dim);letter-spacing:.08em}
+.stat .val{font-size:20px;font-weight:800;line-height:1.1;color:var(--accent)}
+#hud .sp{flex:1}
+.iconbtn{width:40px;height:40px;border-radius:12px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:18px;cursor:pointer}
+.iconbtn:active{transform:scale(.94)}
+#wrap{position:relative;border-radius:18px;overflow:hidden;border:1px solid var(--line);box-shadow:0 14px 40px rgba(0,0,0,.5);touch-action:none;background:#141b3d}
+canvas{display:block;width:100%;height:auto}
+#hint{position:absolute;left:8px;right:8px;top:8px;display:none;align-items:center;gap:8px;background:rgba(10,14,40,.88);border:1px solid var(--accent);border-radius:12px;padding:8px 10px;font-size:14px;z-index:5}
+#hint.show{display:flex}
+#hintText{flex:1}
+#btnSkipTut{background:none;border:1px solid var(--line);color:var(--dim);border-radius:8px;padding:4px 10px;font-size:13px;cursor:pointer}
+#toast{position:absolute;left:50%;top:18%;transform:translateX(-50%);background:rgba(10,14,40,.9);border:1px solid var(--accent);color:var(--accent);border-radius:999px;padding:6px 16px;font-weight:700;font-size:15px;opacity:0;transition:opacity .25s;pointer-events:none;z-index:6;white-space:nowrap}
+.overlay{position:absolute;inset:0;display:none;flex-direction:column;align-items:center;justify-content:center;gap:12px;background:rgba(8,11,34,.82);backdrop-filter:blur(3px);z-index:10;padding:20px;text-align:center}
+.overlay.show{display:flex}
+.overlay h1{margin:0;font-size:34px;letter-spacing:.04em}
+.overlay h2{margin:0;font-size:26px}
+.overlay p{margin:0;color:var(--dim);font-size:14px;line-height:1.6;max-width:320px}
+.bigbtn{background:linear-gradient(180deg,#ffe08a,#ffb703);color:#3a2a00;border:none;border-radius:999px;padding:14px 44px;font-size:19px;font-weight:800;cursor:pointer;box-shadow:0 6px 18px rgba(255,183,3,.35)}
+.bigbtn:active{transform:scale(.96)}
+.ghostbtn{background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:999px;padding:10px 28px;font-size:15px;cursor:pointer}
+.rowbtns{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+#chain{display:flex;align-items:center;justify-content:center;gap:3px;flex-wrap:wrap;padding:10px 2px 2px;font-size:11px;color:var(--dim)}
+#chain .dot{display:inline-block;border-radius:50%;vertical-align:-2px;margin-right:2px}
+#chain .arr{opacity:.6}
+.setrow{display:flex;align-items:center;justify-content:space-between;gap:14px;width:min(320px,86vw);font-size:15px;padding:2px 0}
+.setrow select{background:#1d2560;color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:7px 10px;font-size:14px}
+.setrow input[type=range]{width:150px;accent-color:var(--accent)}
+footer{text-align:center;color:var(--dim);font-size:13px;padding:10px 0 4px;line-height:2}
+footer a{color:var(--accent);text-decoration:none}
+#overStats{font-size:16px;line-height:1.9;color:var(--ink)}
+#overStats b{color:var(--accent)}
+</style>
+</head>
+<body>
+<div id="app">
+  <div id="hud">
+    <div class="stat"><div class="lab" id="labScore">分数</div><div class="val" id="score">0</div></div>
+    <div class="stat"><div class="lab" id="labBest">最高分</div><div class="val" id="best">0</div></div>
+    <div class="sp"></div>
+    <button class="iconbtn" id="btnMute" title="静音">🔊</button>
+    <button class="iconbtn" id="btnPause" title="暂停">⏸</button>
+    <button class="iconbtn" id="btnSettings" title="设置">⚙️</button>
+  </div>
+  <div id="wrap">
+    <canvas id="cv" width="420" height="640"></canvas>
+    <div id="hint"><span id="hintText"></span><button id="btnSkipTut">跳过</button></div>
+    <div id="toast"></div>
+
+    <div class="overlay show" id="menu">
+      <h1 id="tTitle">🪐 星云合成站</h1>
+      <p id="tSub">拖动瞄准，松手投放星球。两个相同的碰在一起，就会合成更大的天体——一路合成到银河！别让星球堆过警戒线。</p>
+      <button class="bigbtn" id="btnStart">开始游戏</button>
+      <div class="rowbtns">
+        <button class="ghostbtn" id="btnTut">新手教程</button>
+        <button class="ghostbtn" id="btnMenuSettings">设置</button>
+      </div>
+      <p id="menuBest"></p>
+    </div>
+
+    <div class="overlay" id="settings">
+      <h2 id="tSettings">⚙️ 设置</h2>
+      <div class="setrow"><span id="labVol">音量</span><input type="range" id="setVol" min="0" max="100" value="70"></div>
+      <div class="setrow"><span id="labDiff">难度</span>
+        <select id="setDiff"><option value="easy">轻松</option><option value="normal">标准</option><option value="hard">挑战</option></select></div>
+      <div class="setrow"><span id="labCtrl">操作方式</span>
+        <select id="setCtrl"><option value="drag">拖动瞄准·松手投放</option><option value="tap">点按直接投放</option></select></div>
+      <div class="setrow"><span id="labFx">特效强度</span>
+        <select id="setFx"><option value="low">低</option><option value="mid">中</option><option value="high">高</option></select></div>
+      <div class="setrow"><span id="labLang">语言</span>
+        <select id="setLang"><option value="auto">自动</option><option value="zh">中文</option><option value="en">English</option></select></div>
+      <div class="rowbtns">
+        <button class="ghostbtn" id="btnReplayTut">重学教程</button>
+        <button class="bigbtn" id="btnCloseSettings">完成</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="pauseOv">
+      <h2 id="tPaused">⏸ 已暂停</h2>
+      <button class="bigbtn" id="btnResume">继续</button>
+      <div class="rowbtns">
+        <button class="ghostbtn" id="btnRestart1">重新开始</button>
+        <button class="ghostbtn" id="btnMenu1">回主菜单</button>
+      </div>
+    </div>
+
+    <div class="overlay" id="overOv">
+      <h2 id="overTitle">🌌 星站满仓啦</h2>
+      <div id="overStats"></div>
+      <button class="bigbtn" id="btnAgain">再来一局</button>
+      <button class="ghostbtn" id="btnMenu2">回主菜单</button>
+    </div>
+  </div>
+  <div id="chain"></div>
+  <footer>
+    <a href="https://t.me/qubao_games" target="_blank" rel="noopener" id="linkGroup">💬 小游戏交流群</a>
+    &nbsp;·&nbsp;
+    <a href="https://afdian.com/a/qu_bao/plan" target="_blank" rel="noopener" id="linkSupport">❤️ 爱发电支持</a>
+  </footer>
+</div>
+<script>
+"use strict";
+/* 星云合成站 Nebula Merge — original drop-and-merge game. */
+var W=420,H=640,WALL_L=14,WALL_R=406,FLOOR=626,DANGER_Y=118,DROP_Y=64;
+var LEVELS=[
+ {r:16,c1:"#ffe9a8",c2:"#ffb703",zh:"星尘",en:"Stardust"},
+ {r:22,c1:"#d8c7ff",c2:"#9d7bff",zh:"陨石",en:"Meteor"},
+ {r:29,c1:"#fff6d8",c2:"#f2d38a",zh:"月亮",en:"Moon"},
+ {r:37,c1:"#a8e6ff",c2:"#3d9bdc",zh:"行星",en:"Planet"},
+ {r:46,c1:"#ffd9a0",c2:"#ff8c42",zh:"恒星",en:"Star"},
+ {r:56,c1:"#ffc2e2",c2:"#e563b8",zh:"星云",en:"Nebula"},
+ {r:68,c1:"#b8c6ff",c2:"#5a6ee0",zh:"星系",en:"Galaxy"},
+ {r:82,c1:"#d0fff4",c2:"#2ec4a6",zh:"银河",en:"Milky Way"}
+];
+var DIFF={
+ easy:{pool:[0,0,1],grace:4.5,cd:0.5},
+ normal:{pool:[0,1,1,2],grace:3.2,cd:0.55},
+ hard:{pool:[0,1,2,2,3],grace:2.2,cd:0.45}
+};
+var I18N={
+ zh:{score:"分数",best:"最高分",title:"🪐 星云合成站",sub:"拖动瞄准，松手投放星球。两个相同的碰在一起，就会合成更大的天体——一路合成到银河！别让星球堆过警戒线。",
+  start:"开始游戏",tut:"新手教程",settings:"设置",settingsT:"⚙️ 设置",vol:"音量",diff:"难度",ctrl:"操作方式",fx:"特效强度",lang:"语言",
+  easy:"轻松",normal:"标准",hard:"挑战",drag:"拖动瞄准·松手投放",tap:"点按直接投放",low:"低",mid:"中",high:"高",auto:"自动",
+  replay:"重学教程",done:"完成",paused:"⏸ 已暂停",resume:"继续",restart:"重新开始",menu:"回主菜单",again:"再来一局",
+  over:"🌌 星站满仓啦",skip:"跳过",next:"下一个",group:"💬 小游戏交流群",support:"❤️ 爱发电支持",
+  tut1:"① 拖动手指 / 鼠标，瞄准投放位置",tut2:"② 松手，把星球投下去",tut3:"③ 两个相同的碰在一起会合成更大的，试试看！",
+  tutDone:"🎉 学会啦，合成银河吧！",menuBest:function(b){return b>0?"🏆 最高分 "+b:"";},
+  stats:function(s,b,m,lv,nb){return "本局分数 <b>"+s+"</b>"+(nb?" 🎉 新纪录！":"")+"<br>最高分 <b>"+b+"</b> · 合成 <b>"+m+"</b> 次<br>最大天体：<b>"+lv+"</b>";},
+  supernova:"💥 超新星爆发 +500"},
+ en:{score:"SCORE",best:"BEST",title:"🪐 Nebula Merge",sub:"Drag to aim, release to drop. Two of a kind merge into a bigger body — all the way to the Milky Way! Don't let the pile cross the line.",
+  start:"Start",tut:"Tutorial",settings:"Settings",settingsT:"⚙️ Settings",vol:"Volume",diff:"Difficulty",ctrl:"Controls",fx:"Effects",lang:"Language",
+  easy:"Easy",normal:"Normal",hard:"Hard",drag:"Drag aim · release drop",tap:"Tap to drop",low:"Low",mid:"Medium",high:"High",auto:"Auto",
+  replay:"Replay tutorial",done:"Done",paused:"⏸ Paused",resume:"Resume",restart:"Restart",menu:"Main menu",again:"Play again",
+  over:"🌌 The station is full",skip:"Skip",next:"NEXT",group:"💬 Game community",support:"❤️ Support on Afdian",
+  tut1:"① Drag to aim the drop position",tut2:"② Release to drop the planet",tut3:"③ Two of a kind merge into a bigger one — try it!",
+  tutDone:"🎉 Got it — go merge a Milky Way!",menuBest:function(b){return b>0?"🏆 Best score "+b:"";},
+  stats:function(s,b,m,lv,nb){return "Score <b>"+s+"</b>"+(nb?" 🎉 New record!":"")+"<br>Best <b>"+b+"</b> · Merges <b>"+m+"</b><br>Biggest body: <b>"+lv+"</b>";},
+  supernova:"💥 Supernova +500"}
+};
+function $(id){return document.getElementById(id);}
+function store(k,v){try{if(v===undefined)return localStorage.getItem(k);localStorage.setItem(k,v);}catch(e){return null;}}
+var settings={vol:70,diff:"normal",ctrl:"drag",fx:"mid",lang:"auto",muted:false};
+try{var saved=JSON.parse(store("nebulaMerge.settings")||"null");if(saved)for(var k in settings)if(saved[k]!==undefined)settings[k]=saved[k];}catch(e){}
+function saveSettings(){store("nebulaMerge.settings",JSON.stringify(settings));}
+function lang(){if(settings.lang==="zh"||settings.lang==="en")return settings.lang;
+ return (typeof navigator!=="undefined"&&navigator.language&&navigator.language.indexOf("zh")===0)?"zh":"en";}
+function T(){return I18N[lang()];}
+var best=parseInt(store("nebulaMerge.best")||"0",10)||0;
+var tutDone=store("nebulaMerge.tutDone")==="1";
+
+/* ---------- audio ---------- */
+var AC=null;
+function audio(){if(AC)return AC;try{var C=window.AudioContext||window.webkitAudioContext;if(C)AC=new C();}catch(e){}return AC;}
+function beep(freq,dur,type,vol){if(settings.muted||settings.vol<=0)return;var ac=audio();if(!ac)return;
+ if(ac.state==="suspended"&&ac.resume)ac.resume();
+ var o=ac.createOscillator(),g=ac.createGain();o.type=type||"sine";o.frequency.value=freq;
+ var v=(settings.vol/100)*(vol||0.16);g.gain.setValueAtTime(v,ac.currentTime);
+ g.gain.exponentialRampToValueAtTime(0.0001,ac.currentTime+dur);
+ o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+dur);}
+
+/* ---------- state ---------- */
+var state="menu"; /* menu | play | pause | over */
+var items=[],particles=[],floaters=[],stars=[];
+var score=0,merges=0,maxLevel=0,aimX=W/2,curLevel=0,nextLevel=0,cool=0,dangerT=0,combo=0,comboT=0,shake=0,time=0,tut=-1,tutStartX=0,idSeq=1;
+for(var i=0;i<70;i++)stars.push({x:Math.random()*W,y:Math.random()*H,r:Math.random()*1.6+0.4,p:Math.random()*6.28});
+function randLevel(){var p=DIFF[settings.diff].pool;return p[Math.floor(Math.random()*p.length)];}
+function clampAim(x,lv){var r=LEVELS[lv].r;return Math.max(WALL_L+r,Math.min(WALL_R-r,x));}
+function spawn(lv,x,y,vx,vy){var it={id:idSeq++,lv:lv,x:x,y:y,vx:vx||0,vy:vy||0,r:LEVELS[lv].r,age:0,lock:0,pop:0,seed:Math.random()*6.28};
+ items.push(it);if(lv>maxLevel)maxLevel=lv;return it;}
+function startGame(withTut){
+ items=[];particles=[];floaters=[];score=0;merges=0;maxLevel=0;cool=0;dangerT=0;combo=0;comboT=0;shake=0;
+ aimX=W/2;curLevel=randLevel();nextLevel=randLevel();state="play";
+ tut=(withTut||!tutDone)?0:-1;tutStartX=aimX;
+ showOv(null);updateHud();updateHint();
+}
+function endGame(){
+ state="over";var nb=score>best;if(nb){best=score;store("nebulaMerge.best",String(best));}
+ $("overTitle").textContent=T().over;
+ $("overStats").innerHTML=T().stats(score,best,merges,LEVELS[maxLevel][lang()],nb);
+ showOv("overOv");updateHud();beep(196,0.5,"triangle",0.2);setTimeout(function(){beep(147,0.6,"triangle",0.2);},180);
+}
+function drop(){
+ if(state!=="play"||cool>0)return false;
+ var x=clampAim(aimX,curLevel);
+ spawn(curLevel,x,DROP_Y,0,60);
+ beep(520,0.08,"sine",0.07);
+ curLevel=nextLevel;nextLevel=randLevel();cool=DIFF[settings.diff].cd;
+ if(tut===1){tut=2;updateHint();}
+ return true;
+}
+function moveAim(x){
+ aimX=clampAim(x,curLevel);
+ if(tut===0&&Math.abs(aimX-tutStartX)>26){tut=1;updateHint();}
+}
+
+/* ---------- physics ---------- */
+function stepPhysics(dt){
+ var sub=2,sdt=dt/sub,s,i,j,a,b;
+ for(s=0;s<sub;s++){
+  for(i=0;i<items.length;i++){a=items[i];a.age+=sdt;if(a.lock>0)a.lock-=sdt;
+   a.vy+=1500*sdt;a.vx*=0.999;a.vy*=0.999;
+   a.x+=a.vx*sdt;a.y+=a.vy*sdt;
+   if(a.x<WALL_L+a.r){a.x=WALL_L+a.r;if(a.vx<0)a.vx=-a.vx*0.25;}
+   if(a.x>WALL_R-a.r){a.x=WALL_R-a.r;if(a.vx>0)a.vx=-a.vx*0.25;}
+   if(a.y>FLOOR-a.r){a.y=FLOOR-a.r;if(a.vy>0)a.vy=-a.vy*0.18;if(Math.abs(a.vy)<28)a.vy=0;a.vx*=0.92;}
+  }
+  for(var pass=0;pass<3;pass++){
+   for(i=0;i<items.length;i++)for(j=i+1;j<items.length;j++){
+    a=items[i];b=items[j];
+    var dx=b.x-a.x,dy=b.y-a.y,min=a.r+b.r,d2=dx*dx+dy*dy;
+    if(d2>=min*min||d2===0)continue;
+    var d=Math.sqrt(d2),nx=dx/d,ny=dy/d,overlap=(min-d)/2;
+    var ma=a.r*a.r,mb=b.r*b.r,mt=ma+mb;
+    a.x-=nx*overlap*2*(mb/mt);a.y-=ny*overlap*2*(mb/mt);
+    b.x+=nx*overlap*2*(ma/mt);b.y+=ny*overlap*2*(ma/mt);
+    var rvx=b.vx-a.vx,rvy=b.vy-a.vy,vn=rvx*nx+rvy*ny;
+    if(vn<0){var imp=-(1+0.12)*vn/(1/ma+1/mb);
+     a.vx-=imp*nx/ma;a.vy-=imp*ny/ma;b.vx+=imp*nx/mb;b.vy+=imp*ny/mb;
+     /* tangential friction */
+     var tx=-ny,ty=nx,vt=rvx*tx+rvy*ty,f=vt*0.06;
+     a.vx+=f*tx*(mb/mt);a.vy+=f*ty*(mb/mt);b.vx-=f*tx*(ma/mt);b.vy-=f*ty*(ma/mt);
+    }
+   }
+  }
+ }
+ /* merges */
+ var merged=true,guard=0;
+ while(merged&&guard++<8){
+  merged=false;
+  outer:
+  for(i=0;i<items.length;i++)for(j=i+1;j<items.length;j++){
+   a=items[i];b=items[j];
+   if(a.lv!==b.lv||a.lock>0||b.lock>0)continue;
+   var dx2=b.x-a.x,dy2=b.y-a.y,min2=a.r+b.r+2;
+   if(dx2*dx2+dy2*dy2<min2*min2){doMerge(a,b);merged=true;break outer;}
+  }
+ }
+}
+function doMerge(a,b){
+ var mx=(a.x+b.x)/2,my=(a.y+b.y)/2,lv=a.lv;
+ items=items.filter(function(it){return it!==a&&it!==b;});
+ merges++;combo=(comboT>0)?combo+1:1;comboT=1.2;
+ var mult=1+0.5*Math.min(combo-1,6);
+ if(lv>=LEVELS.length-1){
+  var bonus=Math.round(500*mult);score+=bonus;
+  addFloater(mx,my,T().supernova,"#7dffd4");burst(mx,my,"#2ec4a6",46);shake=Math.max(shake,7);
+  beep(880,0.4,"triangle",0.22);
+ }else{
+  var pts=Math.round((lv+1)*(lv+2)*5*mult);score+=pts;
+  var ni=spawn(lv+1,mx,my,(a.vx+b.vx)/2,(a.vy+b.vy)/2-40);
+  ni.lock=0.1;ni.pop=1;
+  addFloater(mx,my-ni.r-6,"+"+pts+(combo>1?"  ×"+combo:""),"#ffd166");
+  burst(mx,my,LEVELS[lv+1].c2,10+lv*4);
+  if(lv>=4)shake=Math.max(shake,2+lv*0.6);
+  beep(300+(lv+1)*85,0.16,"sine",0.18);
+ }
+ if(tut===2){tut=-1;tutDone=true;store("nebulaMerge.tutDone","1");updateHint();toast(T().tutDone);}
+ updateHud();
+}
+function burst(x,y,color,n){
+ if(settings.fx==="low")n=Math.ceil(n/3);else if(settings.fx==="high")n=Math.ceil(n*1.7);
+ for(var i=0;i<n;i++){var ang=Math.random()*6.283,sp=40+Math.random()*190;
+  particles.push({x:x,y:y,vx:Math.cos(ang)*sp,vy:Math.sin(ang)*sp-50,life:0.55+Math.random()*0.4,t:0,color:color,r:1.6+Math.random()*2.6});}
+}
+function addFloater(x,y,text,color){floaters.push({x:x,y:y,text:text,color:color,t:0});}
+function update(dt){
+ time+=dt;
+ if(state!=="play")return;
+ if(cool>0)cool-=dt;
+ if(comboT>0){comboT-=dt;if(comboT<=0)combo=0;}
+ stepPhysics(dt);
+ var danger=false;
+ for(var i=0;i<items.length;i++){var a=items[i];
+  if(a.pop>0)a.pop=Math.max(0,a.pop-dt*3.2);
+  if(a.age>1&&a.y-a.r<DANGER_Y&&Math.abs(a.vy)<70&&Math.abs(a.vx)<70)danger=true;
+ }
+ if(danger){dangerT+=dt;if(dangerT>=DIFF[settings.diff].grace){endGame();return;}}
+ else dangerT=Math.max(0,dangerT-dt*2);
+ for(i=particles.length-1;i>=0;i--){var p=particles[i];p.t+=dt;p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=520*dt;
+  if(p.t>p.life)particles.splice(i,1);}
+ for(i=floaters.length-1;i>=0;i--){var f=floaters[i];f.t+=dt;f.y-=34*dt;if(f.t>1.05)floaters.splice(i,1);}
+ if(shake>0)shake=Math.max(0,shake-dt*26);
+}
+
+/* ---------- drawing ---------- */
+var cv=$("cv"),ctx=cv.getContext("2d");
+function rr(x,y,w,h,r){ctx.beginPath();ctx.moveTo(x+r,y);ctx.arcTo(x+w,y,x+w,y+h,r);ctx.arcTo(x+w,y+h,x,y+h,r);
+ ctx.arcTo(x,y+h,x,y,r);ctx.arcTo(x,y,x+w,y,r);ctx.closePath();}
+function drawBody(x,y,lv,scale,seed,alpha){
+ var L=LEVELS[lv],r=L.r*(scale||1);
+ ctx.save();if(alpha!==undefined)ctx.globalAlpha=alpha;
+ ctx.translate(x,y);
+ var g=ctx.createRadialGradient(-r*0.35,-r*0.4,r*0.15,0,0,r*1.15);
+ g.addColorStop(0,L.c1);g.addColorStop(1,L.c2);
+ ctx.fillStyle=g;ctx.beginPath();ctx.arc(0,0,r,0,6.283);ctx.fill();
+ ctx.strokeStyle="rgba(255,255,255,.45)";ctx.lineWidth=1.6;ctx.stroke();
+ ctx.save();ctx.beginPath();ctx.arc(0,0,r-1,0,6.283);ctx.clip();
+ if(lv===1||lv===2){ctx.fillStyle="rgba(90,70,140,.28)";
+  var cr=[[ -.4,-.25,.2],[.35,.15,.26],[.05,-.5,.15],[-.15,.45,.17]];
+  for(var i=0;i<cr.length;i++){ctx.beginPath();ctx.arc(cr[i][0]*r,cr[i][1]*r,cr[i][2]*r,0,6.283);ctx.fill();}}
+ if(lv===3){ctx.fillStyle="rgba(46,160,90,.55)";
+  ctx.beginPath();ctx.ellipse(-r*.35,r*.1,r*.42,r*.26,.5,0,6.283);ctx.fill();
+  ctx.beginPath();ctx.ellipse(r*.4,-r*.35,r*.3,r*.2,-.4,0,6.283);ctx.fill();}
+ if(lv===5||lv===6||lv===7){ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=Math.max(2,r*.07);ctx.lineCap="round";
+  for(var k=0;k<3;k++){ctx.beginPath();ctx.arc(0,0,r*(.38+k*.22),(seed||0)+k*2.1,(seed||0)+k*2.1+3.6);ctx.stroke();}}
+ if(lv===0||lv===4){ctx.fillStyle="rgba(255,255,255,.85)";
+  for(var s2=0;s2<5;s2++){var ang=(seed||0)+s2*1.7;ctx.beginPath();
+   ctx.arc(Math.cos(ang)*r*.62,Math.sin(ang)*r*.62,Math.max(1.4,r*.07),0,6.283);ctx.fill();}}
+ ctx.restore();
+ if(lv===3||lv===7){ctx.strokeStyle=lv===3?"rgba(255,209,102,.9)":"rgba(125,255,212,.9)";
+  ctx.lineWidth=Math.max(2.4,r*.09);ctx.beginPath();ctx.ellipse(0,r*.14,r*1.32,r*.34,-.18,0.15,3.0);ctx.stroke();
+  ctx.beginPath();ctx.ellipse(0,r*.14,r*1.32,r*.34,-.18,3.3,6.1);ctx.stroke();}
+ if(lv===4){ctx.strokeStyle="rgba(255,170,60,.75)";ctx.lineWidth=3;ctx.lineCap="round";
+  for(var ray=0;ray<8;ray++){var ra=ray*0.785+(seed||0)*0.2;
+   ctx.beginPath();ctx.moveTo(Math.cos(ra)*r*1.06,Math.sin(ra)*r*1.06);
+   ctx.lineTo(Math.cos(ra)*r*1.24,Math.sin(ra)*r*1.24);ctx.stroke();}}
+ /* face */
+ var er=Math.max(1.8,r*.085),ex=r*.34,ey=-r*.08;
+ ctx.fillStyle="#23264d";
+ ctx.beginPath();ctx.arc(-ex,ey,er,0,6.283);ctx.fill();
+ ctx.beginPath();ctx.arc(ex,ey,er,0,6.283);ctx.fill();
+ ctx.strokeStyle="#23264d";ctx.lineWidth=Math.max(1.4,r*.05);ctx.lineCap="round";
+ ctx.beginPath();ctx.arc(0,r*.1,r*.24,0.25,2.89);ctx.stroke();
+ ctx.fillStyle="rgba(255,120,150,.45)";
+ ctx.beginPath();ctx.arc(-r*.55,r*.18,r*.13,0,6.283);ctx.fill();
+ ctx.beginPath();ctx.arc(r*.55,r*.18,r*.13,0,6.283);ctx.fill();
+ if(r>=29){ctx.fillStyle="rgba(35,38,77,.75)";ctx.font="700 "+Math.round(r*.34)+"px system-ui,sans-serif";
+  ctx.textAlign="center";ctx.fillText(L[lang()],0,r*.72);}
+ ctx.restore();
+}
+function draw(){
+ ctx.save();
+ if(shake>0)ctx.translate((Math.random()-0.5)*shake,(Math.random()-0.5)*shake);
+ var bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,"#1b2352");bg.addColorStop(1,"#10163c");
+ ctx.fillStyle=bg;ctx.fillRect(-10,-10,W+20,H+20);
+ for(var i=0;i<stars.length;i++){var st=stars[i];
+  ctx.globalAlpha=0.35+0.4*Math.abs(Math.sin(time*0.8+st.p));
+  ctx.fillStyle="#cdd6ff";ctx.beginPath();ctx.arc(st.x,st.y,st.r,0,6.283);ctx.fill();}
+ ctx.globalAlpha=1;
+ /* container */
+ ctx.strokeStyle="rgba(150,160,255,.5)";ctx.lineWidth=3;ctx.lineCap="round";
+ ctx.beginPath();ctx.moveTo(WALL_L,86);ctx.lineTo(WALL_L,FLOOR);ctx.lineTo(WALL_R,FLOOR);ctx.lineTo(WALL_R,86);ctx.stroke();
+ /* danger line */
+ var grace=DIFF[settings.diff].grace,frac=Math.min(1,dangerT/grace);
+ ctx.strokeStyle=dangerT>0?"rgba(255,80,90,"+(0.55+0.45*Math.sin(time*10))+")":"rgba(255,120,130,.4)";
+ ctx.lineWidth=dangerT>0?3:2;ctx.setLineDash([8,7]);
+ ctx.beginPath();ctx.moveTo(WALL_L,DANGER_Y);ctx.lineTo(WALL_R,DANGER_Y);ctx.stroke();ctx.setLineDash([]);
+ if(dangerT>0){ctx.fillStyle="rgba(255,80,90,.9)";rr(W/2-70,DANGER_Y-26,140,7,4);ctx.fill();
+  ctx.fillStyle="#fff";rr(W/2-70,DANGER_Y-26,140*(1-frac),7,4);ctx.fill();}
+ /* items */
+ for(i=0;i<items.length;i++){var a=items[i];
+  drawBody(a.x,a.y,a.lv,1+0.22*(a.pop||0)*(a.pop||0),a.seed);}
+ /* dropper */
+ if(state==="play"){
+  var x=clampAim(aimX,curLevel);
+  ctx.strokeStyle="rgba(255,209,102,.4)";ctx.lineWidth=2;ctx.setLineDash([4,8]);
+  ctx.beginPath();ctx.moveTo(x,DROP_Y+LEVELS[curLevel].r+4);ctx.lineTo(x,FLOOR);ctx.stroke();ctx.setLineDash([]);
+  ctx.fillStyle="#ffd166";ctx.beginPath();
+  ctx.moveTo(x-8,16);ctx.lineTo(x+8,16);ctx.lineTo(x,28);ctx.closePath();ctx.fill();
+  drawBody(x,DROP_Y,curLevel,cool>0?0.82:1,1.3,cool>0?0.55:1);
+ }
+ /* next preview */
+ ctx.fillStyle="rgba(10,14,40,.72)";rr(W-86,8,78,58,12);ctx.fill();
+ ctx.strokeStyle="rgba(150,160,255,.4)";ctx.lineWidth=1.4;rr(W-86,8,78,58,12);ctx.stroke();
+ ctx.fillStyle="#aab3e8";ctx.font="700 10px system-ui,sans-serif";ctx.textAlign="center";
+ ctx.fillText(T().next,W-47,22);
+ drawBody(W-47,44,nextLevel,Math.min(1,17/LEVELS[nextLevel].r),2.1);
+ /* particles & floaters */
+ for(i=0;i<particles.length;i++){var p=particles[i];
+  ctx.globalAlpha=Math.max(0,1-p.t/p.life);ctx.fillStyle=p.color;
+  ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,6.283);ctx.fill();}
+ ctx.globalAlpha=1;ctx.textAlign="center";
+ for(i=0;i<floaters.length;i++){var f=floaters[i];
+  ctx.globalAlpha=Math.max(0,1-f.t/1.05);ctx.fillStyle=f.color;
+  ctx.font="800 17px system-ui,sans-serif";ctx.fillText(f.text,f.x,f.y);}
+ ctx.globalAlpha=1;
+ ctx.restore();
+}
+
+/* ---------- UI ---------- */
+var OVS=["menu","settings","pauseOv","overOv"];
+function showOv(id){for(var i=0;i<OVS.length;i++)$(OVS[i]).classList.toggle("show",OVS[i]===id);}
+function updateHud(){$("score").textContent=score;$("best").textContent=Math.max(best,score);
+ $("menuBest").textContent=T().menuBest(best);}
+var toastTimer=null;
+function toast(msg){var el=$("toast");el.textContent=msg;el.style.opacity="1";
+ if(toastTimer)clearTimeout(toastTimer);
+ toastTimer=setTimeout(function(){el.style.opacity="0";},1900);}
+function updateHint(){
+ var hint=$("hint");
+ if(tut>=0&&state==="play"){hint.classList.add("show");
+  $("hintText").textContent=T()["tut"+(tut+1)]+"  ("+(tut+1)+"/3)";}
+ else hint.classList.remove("show");
+}
+function applyLang(){
+ var t=T();
+ $("labScore").textContent=t.score;$("labBest").textContent=t.best;
+ $("tTitle").textContent=t.title;$("tSub").textContent=t.sub;
+ $("btnStart").textContent=t.start;$("btnTut").textContent=t.tut;$("btnMenuSettings").textContent=t.settings;
+ $("tSettings").textContent=t.settingsT;$("labVol").textContent=t.vol;$("labDiff").textContent=t.diff;
+ $("labCtrl").textContent=t.ctrl;$("labFx").textContent=t.fx;$("labLang").textContent=t.lang;
+ $("btnReplayTut").textContent=t.replay;$("btnCloseSettings").textContent=t.done;
+ $("tPaused").textContent=t.paused;$("btnResume").textContent=t.resume;
+ $("btnRestart1").textContent=t.restart;$("btnMenu1").textContent=t.menu;
+ $("btnAgain").textContent=t.again;$("btnMenu2").textContent=t.menu;
+ $("btnSkipTut").textContent=t.skip;$("linkGroup").textContent=t.group;$("linkSupport").textContent=t.support;
+ var d=$("setDiff");d.options[0].text=t.easy;d.options[1].text=t.normal;d.options[2].text=t.hard;
+ var c=$("setCtrl");c.options[0].text=t.drag;c.options[1].text=t.tap;
+ var f=$("setFx");f.options[0].text=t.low;f.options[1].text=t.mid;f.options[2].text=t.high;
+ $("setLang").options[0].text=t.auto;
+ var html="";
+ for(var i=0;i<LEVELS.length;i++){var L=LEVELS[i],dpx=Math.round(8+L.r*0.16);
+  html+='<span><span class="dot" style="width:'+dpx+'px;height:'+dpx+'px;background:'+L.c2+'"></span>'+L[lang()]+'</span>';
+  if(i<LEVELS.length-1)html+='<span class="arr">→</span>';}
+ $("chain").innerHTML=html;
+ updateHud();updateHint();
+}
+function syncSettingsUI(){
+ $("setVol").value=settings.vol;$("setDiff").value=settings.diff;$("setCtrl").value=settings.ctrl;
+ $("setFx").value=settings.fx;$("setLang").value=settings.lang;
+ $("btnMute").textContent=settings.muted?"🔇":"🔊";
+}
+var settingsReturn="menu";
+function openSettings(from){settingsReturn=from||state;syncSettingsUI();showOv("settings");}
+function closeSettings(){
+ if(settingsReturn==="play"||settingsReturn==="pause"){state="pause";showOv("pauseOv");}
+ else{state="menu";showOv("menu");}
+}
+$("btnStart").addEventListener("click",function(){audio();startGame(false);});
+$("btnTut").addEventListener("click",function(){audio();startGame(true);});
+$("btnMenuSettings").addEventListener("click",function(){openSettings("menu");});
+$("btnSettings").addEventListener("click",function(){openSettings(state);});
+$("btnCloseSettings").addEventListener("click",closeSettings);
+$("btnReplayTut").addEventListener("click",function(){audio();startGame(true);});
+$("btnPause").addEventListener("click",function(){if(state==="play"){state="pause";showOv("pauseOv");}});
+$("btnResume").addEventListener("click",function(){if(state==="pause"){state="play";showOv(null);updateHint();}});
+$("btnRestart1").addEventListener("click",function(){startGame(false);});
+$("btnAgain").addEventListener("click",function(){startGame(false);});
+$("btnMenu1").addEventListener("click",function(){state="menu";showOv("menu");updateHud();});
+$("btnMenu2").addEventListener("click",function(){state="menu";showOv("menu");updateHud();});
+$("btnMute").addEventListener("click",function(){settings.muted=!settings.muted;saveSettings();syncSettingsUI();});
+$("btnSkipTut").addEventListener("click",function(){tut=-1;tutDone=true;store("nebulaMerge.tutDone","1");updateHint();});
+$("setVol").addEventListener("input",function(e){settings.vol=parseInt(e.target.value,10);saveSettings();beep(660,0.09,"sine",0.14);});
+$("setDiff").addEventListener("change",function(e){settings.diff=e.target.value;saveSettings();});
+$("setCtrl").addEventListener("change",function(e){settings.ctrl=e.target.value;saveSettings();});
+$("setFx").addEventListener("change",function(e){settings.fx=e.target.value;saveSettings();});
+$("setLang").addEventListener("change",function(e){settings.lang=e.target.value;saveSettings();applyLang();});
+
+/* ---------- input ---------- */
+var pointerDown=false;
+function toGameX(e){var rect=cv.getBoundingClientRect();
+ var cx=(e.clientX!==undefined)?e.clientX:(e.touches&&e.touches[0]?e.touches[0].clientX:0);
+ return (cx-rect.left)/rect.width*W;}
+cv.addEventListener("pointerdown",function(e){if(state!=="play")return;audio();pointerDown=true;
+ try{cv.setPointerCapture(e.pointerId);}catch(err){}
+ moveAim(toGameX(e));if(settings.ctrl==="tap")drop();if(e.preventDefault)e.preventDefault();});
+cv.addEventListener("pointermove",function(e){if(state!=="play")return;
+ if(settings.ctrl==="drag"||pointerDown)moveAim(toGameX(e));});
+cv.addEventListener("pointerup",function(e){if(state!=="play")return;pointerDown=false;
+ moveAim(toGameX(e));if(settings.ctrl==="drag")drop();});
+cv.addEventListener("pointercancel",function(){pointerDown=false;});
+window.addEventListener("keydown",function(e){
+ if(e.key==="ArrowLeft"||e.key==="a"||e.key==="A")moveAim(aimX-22);
+ else if(e.key==="ArrowRight"||e.key==="d"||e.key==="D")moveAim(aimX+22);
+ else if(e.key===" "||e.key==="ArrowDown"){if(state==="play")drop();else if(state==="menu")startGame(false);
+  if(e.preventDefault)e.preventDefault();}
+ else if(e.key==="p"||e.key==="P"||e.key==="Escape"){
+  if(state==="play"){state="pause";showOv("pauseOv");}
+  else if(state==="pause"){state="play";showOv(null);updateHint();}}
+ else if((e.key==="r"||e.key==="R")&&(state==="over"||state==="pause"))startGame(false);
+});
+
+/* ---------- resize & loop ---------- */
+function resize(){
+ var w=cv.clientWidth||420,dpr=Math.min(2,(window.devicePixelRatio||1));
+ cv.width=Math.round(w*dpr);cv.height=Math.round(w*dpr*H/W);
+ ctx.setTransform(cv.width/W,0,0,cv.width/W,0,0);
+}
+window.addEventListener("resize",resize);
+var lastT=0;
+function frame(ts){
+ requestAnimationFrame(frame);
+ var dt=Math.min(0.033,lastT?(ts-lastT)/1000:0.016);lastT=ts;
+ if(state!=="pause")update(dt);
+ draw();
+}
+applyLang();syncSettingsUI();resize();showOv("menu");updateHud();
+requestAnimationFrame(frame);
+
+/* test hooks */
+window.__game={
+ get state(){return state;},get score(){return score;},get tut(){return tut;},
+ get items(){return items;},get merges(){return merges;},get maxLevel(){return maxLevel;},
+ start:function(t){startGame(!!t);},move:moveAim,drop:drop,
+ spawn:function(lv,x,y){return spawn(lv,x,y,0,0);},
+ step:function(sec){var n=Math.round(sec*60);for(var i=0;i<n;i++)update(1/60);draw();}
+};
+</script>
+</body>
+</html>
